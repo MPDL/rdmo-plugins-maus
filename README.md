@@ -24,7 +24,7 @@ The second custom field is "ChoiceFieldWithOther" and displays choices as radio 
 1. Install the plugin in your RDMO virtual environment using pip (directly from GitHub):
 
         ```bash
-        pip install git+https://github.com/MPDL/rdmo-plugins-maus
+        pip install git+https://github.com/rdmorganiser/rdmo-plugins-maus
         ```
 
 2. Add "plain" and "pdf" to EXPORT_FORMATS in `config/settings/local.py`:
