@@ -1092,7 +1092,7 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
                 )
             )
 
-            if author_id:
+            if author_id is not None:
                 author_index = next(
                     (
                         v.set_index
@@ -1106,7 +1106,7 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
                 )
 
                 role_name = role.get('roleName')
-                if author_index and role_name:
+                if author_index is not None and role_name is not None:
                     author_affiliation_indizes = [
                         a.set_index for a in [v for v in contributor_values if v.set_prefix == str(author_index)]
                     ]
