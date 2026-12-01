@@ -5,6 +5,7 @@ from typing import ClassVar
 
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.exceptions import ValidationError
+from django.forms.models import model_to_dict
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext_lazy as _
 
@@ -78,6 +79,7 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
     xml_import_plugin = None
 
     metadata_attr_mapping: ClassVar[dict[str, str | dict[str, str]]] = {
+        'research_field': 'https://rdmorganiser.github.io/terms/domain/project/research_field',
         'license': 'https://rdmorganiser.github.io/terms/domain/smp/software-license',
         'language': 'https://rdmorganiser.github.io/terms/domain/smp/language',
         'dependencies': 'https://rdmorganiser.github.io/terms/domain/smp/external-components',
@@ -250,6 +252,91 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
 
         return render(request, import_success_template, import_success_context, status=200)
 
+    def merge_research_fields(self, new_research_field_values, import_values):
+        """Merge research field information from all imported sources to unique SMP research field values.
+        
+        Example: import sources are the RDMO xml file and the CodeMeta file.
+
+        The information from the RDMO xml file will be imported. If the information in the CodeMeta file
+        can be matched to (a) research field option(s), then it will be imported too. 
+
+        This method ensures that only unique research field values are added to the import values, so if both 
+        sources share information, it will only be imported once.
+        
+        """
+
+        import_values_research_fields = [
+            (v.collection_index, v.option.uri)
+            for v in import_values
+            if v.attribute.uri == self.metadata_attr_mapping.get('research_field')
+        ]
+
+        project_research_fields = []
+        if self.current_project:
+            project_research_field_values = self.current_project.values.filter(
+                attribute__uri=self.metadata_attr_mapping.get('research_field')
+            ).order_by('collection_index')
+
+            project_research_fields = [(v.collection_index, v.option.uri) for v in project_research_field_values]
+
+        grouped_new_research_field_values = reduce(partial(groupby_values, groupby='option'), new_research_field_values, {})
+        unique_new_research_field_values = [value_list[0] for value_list in grouped_new_research_field_values.values()]
+        matching_research_fields = {}  # imported research fields that already exist in current_project
+        for import_index, research_field_value in enumerate(unique_new_research_field_values):
+            new_option_uri = research_field_value.option.uri
+            matching_project_research_field_index, matching_project_option_uri = next(
+                ((i, project_option_uri) for (i, project_option_uri) in project_research_fields if project_option_uri == new_option_uri), (None, None)
+            )
+
+            if matching_project_option_uri:
+                research_field_value.collection_index = matching_project_research_field_index
+                matching_research_fields[import_index] = research_field_value
+
+        new_values = []
+        index_to_update = []
+        for i, v in enumerate(unique_new_research_field_values):
+            research_field = v.option.uri
+            if i in matching_research_fields:
+                new_values.append(matching_research_fields.get(i))
+                continue
+
+            index = i + 1 + len(import_values_research_fields)
+            if index in [j for (j, _uri) in project_research_fields]:
+                index_to_update.append(v)
+                continue
+
+            if research_field not in [uri for (j, uri) in import_values_research_fields]:
+                v.collection_index = index
+                new_values.append(v)
+
+        if len(index_to_update) > 0:
+            new_values_research_field_indizes = [v.collection_index for v in new_values]
+
+            # starting_index accounts for project research fields, import_values research fields and new_values research fields
+            max_project_research_field_index = (
+                max([j for (j, _uri) in project_research_fields]) if len(project_research_fields) > 0 else 0
+            )
+            max_import_values_research_field_index = (
+                max([j for (j, _uri) in import_values_research_fields]) if len(import_values_research_fields) > 0 else 0
+            )
+            max_new_values_research_field_index = (
+                max(new_values_research_field_indizes) if len(new_values_research_field_indizes) > 0 else 0
+            )
+            starting_index = 1 + max(
+                max_project_research_field_index, max_import_values_research_field_index, max_new_values_research_field_index
+            )
+
+            available_indizes = list(range(starting_index, (starting_index + len(index_to_update))))
+
+            for i, v in enumerate(index_to_update):
+                index = available_indizes[i]
+                v.collection_index = index
+                new_values.append(v)
+
+        import_values.extend(new_values)
+
+        return import_values
+
     def merge_licenses(self, new_license_values, import_values):
         """Merge license information from all imported sources to unique SMP license values.
 
@@ -343,9 +430,6 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
                 new_values.append(v)
 
         if len(index_to_update) > 0:
-            usable_matching_language_indizes = [
-                i for i in matching_languages if i not in [j for (j, o) in project_languages]
-            ]
             new_values_language_indizes = [v.collection_index for v in new_values]
 
             # starting_index accounts for project languages, import_values languages and new_values languages
@@ -362,10 +446,7 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
                 max_project_language_index, max_import_values_language_index, max_new_values_language_index
             )
 
-            available_indizes = [
-                *usable_matching_language_indizes,
-                *list(range(starting_index, (starting_index + len(index_to_update)))),
-            ]
+            available_indizes = list(range(starting_index, (starting_index + len(index_to_update))))
 
             for i, v in enumerate(index_to_update):
                 index = available_indizes[i]
@@ -947,6 +1028,40 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
 
         return title_value
 
+    def get_codemeta_research_fields(self, codemeta_data):
+        research_fields = codemeta_data.get('applicationCategory')
+
+        raw_research_fields = []
+        if isinstance(research_fields, str):
+            raw_research_fields.append(research_fields)
+        elif isinstance(research_fields, list):
+            raw_research_fields.extend(research_fields)
+        else:
+            return raw_research_fields
+
+        research_field_attribute = self.check_attribute(self.metadata_attr_mapping.get('research_field'))
+        if research_field_attribute is None:
+            return []
+
+        research_field_options =  [ # list of options and all their corresponding text values (in all languages)
+            (option, [v.lower().strip() for k, v in model_to_dict(option).items() if k.startswith('text_lang')]) 
+            for option in get_optionset_options('https://rdmorganiser.github.io/terms/options/research_fields')
+        ]
+        matching_research_field_options = []
+        for raw_field in raw_research_fields:
+            matching_option = next(
+                (option for (option, texts) in research_field_options if raw_field.lower().strip() in texts), 
+                None
+            )
+            if matching_option is not None:
+                matching_research_field_options.append(matching_option)
+            
+        research_field_values = []
+        for i, option in enumerate(matching_research_field_options):
+            research_field_values.append(self.create_value(research_field_attribute, collection_index=i, option=option))
+
+        return research_field_values
+
     def get_codemeta_licenses(self, codemeta_data):
         codemeta_licenses = codemeta_data.get('license')
 
@@ -1162,6 +1277,7 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
 
     def process_xml(self, url, import_values, headers):
         metadata_merge_method_mapping = {
+            'research_field': self.merge_research_fields,
             'license': self.merge_licenses,
             'language': self.merge_languages,
             'dependencies': self.merge_dependencies,
@@ -1202,10 +1318,11 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
             if (
                 uri not in grouped_import_values
                 and
-                # imported xml contributors and languages must always be merged:
+                # imported xml contributors, languages and research fields must always be merged:
                 # they may have different order than matching project values
                 uri != 'contributor'
                 and uri != self.metadata_attr_mapping.get('language')
+                and uri != self.metadata_attr_mapping.get('research_field')
             ):
                 import_values.extend(xml_values_list)
             else:
@@ -1282,6 +1399,11 @@ class SMPRepoImportMixin(ProjectImportMixin, RDMOXMLImport):
             title_value = self.get_title(codemeta_data, 'name')
             if title_value:
                 import_values = self.merge_title([title_value], import_values)
+
+        if 'applicationCategory' in codemeta_data:
+            research_field_values = self.get_codemeta_research_fields(codemeta_data)
+            if len(research_field_values) > 0:
+                import_values = self.merge_research_fields(research_field_values, import_values)
 
         if 'license' in codemeta_data:
             license_values = self.get_codemeta_licenses(codemeta_data)
