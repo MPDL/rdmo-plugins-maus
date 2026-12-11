@@ -38,9 +38,9 @@ Following two examples for typical use cases:
 Steps for exporting information from an existing SMP to a GitHub repository
 
 * Go to your SMP in RDMO. Click on "GitHub" in the "Export" section of the menu.\
-  ![Select Export to GitHub](./img/Scr_20261209T210656.png)
+  ![Select Export to GitHub](./manual_img/Scr_20261209T210656.png)
 * Choose repo and files to export.\
-  ![Export to GitHub options](./img/Scr_20261209T210729.png)
+  ![Export to GitHub options](./manual_img/Scr_20261209T210729.png)
     * Repository: You can either create a new repository or choose an existing repository which shall get updated.
         * Please consider: If you create a new repository, it will be publicly visible. If you prefer a private repository, you can first create an empy one within GitHub, then choose that one for updating.
     * Export choices: You can select several or all of the following files, which shall be created or updated in the repository:
@@ -52,7 +52,7 @@ Steps for exporting information from an existing SMP to a GitHub repository
         * RDMO XML: Export of the SMP project as RDMO XML file. This file can be used to re-import.
         * CSV (comma separated): Comma-separated file containing columns for the questions and answers.
 * Click on "Export to GitHub". You should not be forwarded to the GitHub repo.\
-  ![Forwarded to GitHub](./img/Scr_20261209T210930.png)
+  ![Forwarded to GitHub](./manual_img/Scr_20261209T210930.png)
 
 
 ## Usage Scenario 2: Import to SMP
@@ -60,37 +60,35 @@ Steps for exporting information from an existing SMP to a GitHub repository
 Steps for information information from an existing GitHub repository to an SMP.
 
 * Go to the existing SMP which shall be updated, or create a new one (i.e. create new project with SMP catalog).\
-  ![Create new project](./img/Scr_20261209T211551.png)
+  ![Create new project](./manual_img/Scr_20261209T211551.png)
 * Click on "GitHub" in the "Import directly" section of the menu.\
-  ![Import directly from GitHub](./img/Scr_20261209T211632.png)
+  ![Import directly from GitHub](./manual_img/Scr_20261209T211632.png)
 * Choose repo and import sources for import.\
-  ![Import from GitHub options](./img/Scr_20261209T211710.png)
+  ![Import from GitHub options](./manual_img/Scr_20261209T211728.png)
     * Repository: Below "GitHub repository", up to 10 repositories are shown to wich one has reading access. If the repository of your choice is not listed, you can enter the link in the free text field below.
     * Import choices: You can select several or all of the following files, which shall be used for updating the SMP:
-x #hier gehts weiter
-        * RDMO XML: Export of the SMP project as RDMO XML file. This file can be used to re-import.
-        * CITATION: cff file which contains the contributors
-        * CodeMeta: JSON-LD file which contains software-related metadata like the contributors
-        * LICENSE: Depending on the license chosen in the SMP, a file named "LICENSE" is created with the license text.
-        * Repository dependency graph
-        * Repository languages
-
-## Tmp: Material, Links etc, Überlegungen, Notizen
-
-### Links
-
-* GitHub: https://github.com/rdmorganiser/rdmo-plugins-github
-* GitLab: https://github.com/rdmorganiser/rdmo-plugins-gitlab
-* MAUS: https://github.com/rdmorganiser/rdmo-plugins-maus
-
-### Struktur
-
-* Introduction - background
-* Usage scenarios
-* Export
-* Import
-* Further reading
-    * Links zu MAUS project, DFG-Seite, RDMO, Readme für Entwickler
+        * RDMO XML: Import the SMP project from RDMO XML file.
+        * CITATION: Use author information from the cff file.
+        * CodeMeta: Use author information from the CodeMeta file.
+        * LICENSE: Get license information from GitHub endpoint.
+        * Repository dependency graph: Get dependency information from GitHub endpoint.
+        * Repository languages: Get language information from GitHub endpoint.
+    * When more then one import source is chosen, the order matters, and thus the sources can be reordered via drag and drop. In case of contradicting information, the uppermost source wins.
+        * Background info: The lowermost source in the list is read first, the uppermost is read last. If both would contain different new contributors, both would be added. But if both would have same contributor (determined by looking at their ORCID), the last one read in (i.e. the one from the uppermost file in the list) would be taken.
+* Click on "Import values".\
+  ![Message if import not available](./manual_img/Scr_20261209T211748.png)
+    * There will be a note in case one of the chosen source is not available (e.g. "Repository endpoint cannot be requested"). In that case you have to deselect it.
+* Afterwards you get a tablular overview over already existing information in the SMP and the new/updated information form the import. In the last column table you can deselect those values which shall not be updated.
+  ![Table for selecting which values to import](./manual_img/Scr_20261209T212202.png)
 
 
+
+## Links for Further reading
+
+
+* RDMO GitHub pages for the plugins:
+    * [GitHub plugin](https://github.com/rdmorganiser/rdmo-plugins-github)
+    * [GitLab plugin](https://github.com/rdmorganiser/rdmo-plugins-gitlab)
+    * [MAUS plugin](https://github.com/rdmorganiser/rdmo-plugins-maus)
+* [MAUS Project overview](https://github.com/MPDL/MAUS)
 
